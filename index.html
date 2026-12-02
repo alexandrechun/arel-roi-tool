@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Arel Welding Cell ROI</title>
+<meta name="description" content="Interactive ROI and investment analysis for the Arel railing welding cell (Group 4, KU Leuven).">
+<style>
+body{margin:0}[hidden]{display:none!important}
+/* Layout: two columns, assumptions on the left, result on the right; one column on phones. */
+:root {
+  --bg: #f4f6f9; --surface: #ffffff; --fg: #14233a; --muted: #5a6a80; --line: #d7dee8;
+  --brand: #00407a; --brand-soft: #e3ecf6; --money: #f5a623; --money-ink: #3b2600;
+  --good: #1b7a43; --warn: #a86400; --bad: #b3261e; --bar: #5b84b1; --bar-neg: #8a99ad;
+  --font-body: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+  --font-num: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0f1724; --surface: #172235; --fg: #e6edf6; --muted: #9aabc2; --line: #2b3a52;
+  --brand: #8fb8e8; --brand-soft: #1d2d45; --money: #f7b84a; --money-ink: #2a1a00;
+  --good: #5cc98a; --warn: #f0b45a; --bad: #ff8a80; --bar: #6f97c4; --bar-neg: #5d6c82; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0f1724; --surface: #172235; --fg: #e6edf6; --muted: #9aabc2; --line: #2b3a52;
+  --brand: #8fb8e8; --brand-soft: #1d2d45; --money: #f7b84a; --money-ink: #2a1a00;
+  --good: #5cc98a; --warn: #f0b45a; --bad: #ff8a80; --bar: #6f97c4; --bar-neg: #5d6c82; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.45; }
+.wrap { max-width: 1180px; margin: 0 auto; padding-block: 24px 40px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+header { display: grid; gap: 4px; margin-bottom: 20px; }
+header .kicker { color: var(--brand); font-weight: 600; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; }
+h1 { margin: 0; font-size: clamp(22px, 3vw, 30px); line-height: 1.15; text-wrap: balance; }
+header p { margin: 0; color: var(--muted); max-width: 70ch; }
+.grid { display: grid; grid-template-columns: minmax(0, 400px) minmax(0, 1fr); gap: 20px; align-items: start; }
+@media (max-width: 860px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px; display: grid; gap: 16px; min-width: 0; }
+h2 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
+.scen { display: flex; flex-wrap: wrap; gap: 6px; }
+.scen button { font: inherit; font-size: 13px; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--line);
+  background: var(--surface); color: var(--fg); cursor: pointer; }
+.scen button:hover { border-color: var(--brand); }
+.scen button[aria-pressed="true"] { background: var(--brand); border-color: var(--brand); color: var(--surface); }
+.scen-note { font-size: 13px; color: var(--muted); min-height: 1.4em; margin: -6px 0 0; }
+.ctl { display: grid; gap: 4px; }
+.ctl .top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.ctl label { font-weight: 600; font-size: 14px; }
+.ctl output { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--brand); white-space: nowrap; }
+.ctl .base { font-size: 12px; color: var(--muted); }
+.ctl.changed output::after { content: " (changed)"; font-weight: 400; font-size: 12px; color: var(--warn); }
+input[type=range] { width: 100%; accent-color: var(--brand); }
+details { border-top: 1px solid var(--line); padding-top: 12px; }
+summary { cursor: pointer; font-weight: 600; color: var(--brand); }
+summary:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.adv { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; margin-top: 12px; }
+.adv label { display: grid; gap: 2px; font-size: 12px; color: var(--muted); }
+.adv input { font: inherit; font-size: 14px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--bg); color: var(--fg); font-variant-numeric: tabular-nums; width: 100%; box-sizing: border-box; }
+.hero { display: grid; grid-template-columns: auto 1fr; gap: 6px 20px; align-items: center;
+  background: var(--money); color: var(--money-ink); border-radius: 10px; padding: 18px 20px; }
+.hero .lbl { grid-column: 1 / -1; font-weight: 600; font-size: 14px; }
+.hero .big { font-size: clamp(44px, 7vw, 64px); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.hero .verdict { font-size: 15px; font-weight: 600; }
+.hero .verdict small { display: block; font-weight: 400; font-size: 13px; }
+.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 560px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.tile { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: grid; gap: 2px; align-content: start; }
+.tile .k { font-size: 12px; color: var(--muted); }
+.tile .v { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tile .s { font-size: 12px; color: var(--muted); }
+.tile.key { border-color: var(--brand); background: var(--brand-soft); }
+.chart-box { overflow-x: auto; }
+svg text { fill: var(--muted); font-family: var(--font-num); font-size: 11px; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--muted); }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; vertical-align: -2px; margin-right: 5px; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 13px; }
+th, td { text-align: right; padding: 5px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+.tbl { overflow-x: auto; }
+.notes { font-size: 13px; color: var(--muted); display: grid; gap: 6px; }
+.notes ul { margin: 0; padding-left: 18px; }
+.check { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.check button { font: inherit; font-size: 13px; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); cursor: pointer; }
+#selftest-out { font-size: 13px; }
+.ok { color: var(--good); } .bad { color: var(--bad); }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header>
+    <span class="kicker">Group 4, assignment Arel</span>
+    <h1>Is the welding cell worth it for Arel?</h1>
+    <p>Change the assumptions and the return on the investment updates right away. The base case uses our current numbers. The scenarios show how much can go wrong before the machine stops paying for itself.</p>
+  </header>
+
+  <div class="grid">
+    <section class="panel" aria-label="Assumptions">
+      <h2>Scenarios</h2>
+      <div class="scen" id="scen"></div>
+      <p class="scen-note" id="scen-note"></p>
+      <h2>Main assumptions</h2>
+      <div id="ctls" style="display:grid;gap:14px"></div>
+      <details id="adv-box">
+        <summary>More assumptions</summary>
+        <div class="adv" id="adv"></div>
+      </details>
+    </section>
+
+    <section class="panel" aria-label="Result">
+      <div class="hero">
+        <div class="lbl" id="irr-lbl">IRR after tax over 5 years</div>
+        <div class="big" id="irr">–</div>
+        <div class="verdict" id="verdict">–</div>
+      </div>
+      <div class="tiles">
+        <div class="tile"><span class="k">Net present value at 8 %</span><span class="v" id="t-npv">–</span><span class="s">after tax, over the horizon</span></div>
+        <div class="tile"><span class="k">Payback</span><span class="v" id="t-pb">–</span><span class="s">after tax</span></div>
+        <div class="tile"><span class="k">Investment for Arel</span><span class="v" id="t-i0">–</span><span class="s" id="t-i0s">2 × component cost</span></div>
+        <div class="tile"><span class="k">Net savings per year</span><span class="v" id="t-s">–</span><span class="s">before tax</span></div>
+        <div class="tile"><span class="k">What Arel spends on this work today</span><span class="v" id="t-spend">–</span><span class="s" id="t-spends">labour per year</span></div>
+        <div class="tile key"><span class="k">Break-even demand</span><span class="v" id="t-be">–</span><span class="s" id="t-bes">lowest demand that still reaches the target</span></div>
+      </div>
+      <div>
+        <h2 style="margin-bottom:8px">Cash flow for Arel, after tax</h2>
+        <div class="chart-box"><svg id="chart" viewBox="0 0 640 260" width="100%" role="img" aria-label="Cash flow per year"></svg></div>
+        <div class="legend"><span><i style="background:var(--bar)"></i>Net cash flow in the year</span><span><i style="background:var(--money)"></i>Running total</span></div>
+      </div>
+      <details>
+        <summary>Cash flow table</summary>
+        <div class="tbl" style="margin-top:10px"><table id="cf"></table></div>
+      </details>
+      <div class="notes">
+        <div>Savings are the labour Arel no longer pays, minus the operator who supervises the machine and minus maintenance and energy. Arel pays 25 % corporate tax on those savings and writes the machine off over 10 years. The IRR is the interest rate at which the cash flow above adds up to zero.</div>
+        <div>The model leaves out:</div>
+        <ul>
+          <li>A slow start in year 1 and wage increases over time</li>
+          <li>Residual value of the machine (taken as zero)</li>
+          <li>Time saved on straightening crooked railings and floor space (no figures from Arel yet)</li>
+        </ul>
+        <div id="sync">Model: ROI calculator Arel (EN).xlsx</div>
+        <div class="check"><button type="button" id="selftest-btn">Check against the spreadsheet</button><span id="selftest-out"></span></div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+// ROI model for the Arel railing welding cell. Mirrors 'Spec roi-model' (= ROI calculator Arel (EN).xlsx).
+const DEFAULTS = {
+  syncedOn: "2026-12-01",
+  D: 20000, c: 60, alpha: 0.8, f: 1.0, C_veil: 35500, n_s: 2, N: 5,
+  t_nu: 1.0, OEE: 0.95, t_c: 60, t_op: 3, f_toez: 0.2, t_rw: 0.05, d: 240, t_shift: 7.5,
+  m: 0.05, k: 2, p: 0.1, tau: 0.25, T_afschr: 10, r: 0.08, irrTarget: 0.15,
+  C_rest: 252166.21, L_hek: 6
+};
+
+function irrOf(cfs) {
+  const npv = r => cfs.reduce((s, c, t) => s + c / Math.pow(1 + r, t), 0);
+  let lo = -0.99, hi = 10;
+  if (npv(lo) * npv(hi) > 0) return null;
+  for (let i = 0; i < 200; i++) {
+    const mid = (lo + hi) / 2;
+    if (npv(mid) > 0 === npv(lo) > 0) lo = mid; else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
+
+function model(i) {
+  const N = Math.round(i.N);
+  const C_BOM = (1 + i.p) * (i.f * i.C_rest + i.C_veil);
+  const I0 = i.k * C_BOM;
+  const cap = i.n_s * i.t_shift * 60 * i.OEE * i.d / i.t_c * i.L_hek;
+  const L = Math.min(i.D, cap);
+  const spendToday = L * i.t_nu * i.c;
+  const A = L * i.t_nu * i.c * i.alpha - L * (i.t_op / 60 / i.L_hek + i.t_rw) * i.c;
+  const supervision = i.f_toez * L / i.L_hek * i.t_c / 60 / i.OEE * i.c;
+  const maint = i.m * I0;
+  const S = A - supervision - maint;
+  const dep = I0 / i.T_afschr;
+  const rows = [{ year: 0, savings: 0, tax: 0, net: -I0 }];
+  for (let t = 1; t <= N; t++) {
+    const tax = -i.tau * (S - (t <= i.T_afschr ? dep : 0));
+    rows.push({ year: t, savings: S, tax, net: S + tax });
+  }
+  let cum = 0, payback = null;
+  rows.forEach((row, t) => {
+    if (t > 0 && payback === null && cum < 0 && cum + row.net >= 0) payback = t - 1 + (-cum) / row.net;
+    cum += row.net; row.cum = cum;
+  });
+  const cfs = rows.map(r => r.net);
+  const NPV = cfs.reduce((s, c, t) => s + c / Math.pow(1 + i.r, t), 0);
+  return { C_BOM, I0, cap, L, util: L / cap, spendToday, A, supervision, maint, S,
+           IRR: irrOf(cfs), NPV, payback, rows };
+}
+
+// smallest demand (m/year) that still reaches the IRR target; null if not reachable within capacity
+function breakEvenDemand(i) {
+  const capM = model(i).cap;
+  const ok = D => { const x = model({ ...i, D }).IRR; return x !== null && x >= i.irrTarget; };
+  if (!ok(capM)) return null;
+  let lo = 0, hi = capM;
+  for (let k = 0; k < 60; k++) { const mid = (lo + hi) / 2; if (ok(mid)) hi = mid; else lo = mid; }
+  return hi;
+}
+
+const SELFTEST = [
+  { name: "Base case", set: {}, IRR: 0.9578310399680519, NPV: 1874597.0941214983, payback: 1.0077314506947872 },
+  { name: "BOM x1.5", set: { f: 1.5, C_veil: 35500 * 1.5 }, IRR: 0.5933786010531679, NPV: 1542371.4563665637, payback: 1.5211780445270329 },
+  { name: "Safety 100k", set: { C_veil: 100000 }, IRR: 0.7604952385820452, NPV: 1725615.0246932306, payback: 1.2371774632213735 },
+  { name: "No tax", set: { tau: 0 }, IRR: 1.2682912771557469, NPV: 2626189.710135682, payback: 0.7753317425636757 },
+];
+function runSelftest() {
+  return SELFTEST.map(s => {
+    const m = model({ ...DEFAULTS, ...s.set });
+    const ok = Math.abs(m.IRR - s.IRR) <= 0.001 && Math.abs(m.NPV - s.NPV) <= 100 && Math.abs(m.payback - s.payback) <= 0.005;
+    return { name: s.name, ok, IRR: m.IRR, NPV: m.NPV, payback: m.payback };
+  });
+}
+
+
+
+const MAIN = [
+  { id: "D", label: "Railing demand on the machine", min: 2000, max: 20000, step: 500, fmt: v => fmtInt(v) + " m/year" },
+  { id: "c", label: "Labour cost of a welder", min: 20, max: 80, step: 1, fmt: v => "€" + v + " per hour" },
+  { id: "alpha", label: "Share of the manual work the machine takes over", min: 0.3, max: 1, step: 0.05, fmt: v => Math.round(v * 100) + " %" },
+  { id: "f", label: "Component cost (without safety)", min: 0.5, max: 2, step: 0.05, fmt: v => v.toFixed(2) + " × our estimate" },
+  { id: "C_veil", label: "Safety cost (fence, doors, scanners)", min: 20000, max: 150000, step: 2500, fmt: v => fmtEur(v) },
+  { id: "n_s", label: "Shifts per day", min: 1, max: 3, step: 1, fmt: v => v + (v === 1 ? " shift" : " shifts") },
+  { id: "N", label: "Time horizon", min: 3, max: 10, step: 1, fmt: v => v + " years" },
+];
+const ADV = [
+  { id: "t_nu", label: "Manual time today (h per m)" },
+  { id: "OEE", label: "Machine availability (%)", pct: true },
+  { id: "t_c", label: "Cycle time per railing (min)" },
+  { id: "t_op", label: "Operator time per railing (min)" },
+  { id: "f_toez", label: "Supervision (% of run time)", pct: true },
+  { id: "t_rw", label: "Rework and inspection (h per m)" },
+  { id: "d", label: "Working days per year" },
+  { id: "t_shift", label: "Hours per shift" },
+  { id: "m", label: "Maintenance and energy (% of price per year)", pct: true },
+  { id: "k", label: "Sales price / component cost" },
+  { id: "p", label: "Small parts on top of components (%)", pct: true },
+  { id: "tau", label: "Corporate tax (%)", pct: true },
+  { id: "T_afschr", label: "Tax write-off period (years)" },
+  { id: "r", label: "Arel's interest rate (%)", pct: true },
+  { id: "irrTarget", label: "Target IRR (%)", pct: true },
+];
+const SCENARIOS = [
+  { name: "Base case", set: {}, note: "Our current numbers." },
+  { name: "Labour cost Poland", set: { c: 22 }, note: "Labour cost set to €22 per hour." },
+  { name: "Half the labour spend", set: { t_nu: 0.5 }, note: "Manual time today halved to 0.5 h per m, so Arel spends half as much on this work." },
+  { name: "One shift", set: { n_s: 1 }, note: "One shift per day, as Arel works now. The machine then makes about 10 km a year." },
+  { name: "Demand 10 km", set: { D: 10000 }, note: "Only half of the railings go over the machine." },
+  { name: "Safety cost × 4", set: { C_veil: 142000 }, note: "Safety cost raised from €35,500 to €142,000." },
+  { name: "Pessimistic", set: { t_nu: 0.5, alpha: 0.7, f_toez: 0.5, k: 2.5, f: 1.3 },
+    note: "Five bad assumptions together. Half the manual time, 70 % taken over, the operator at the machine half the time, a sales price of 2.5 × components and components 30 % dearer." },
+];
+
+let state = { ...DEFAULTS };
+const $ = id => document.getElementById(id);
+function fmtInt(v) { return Math.round(v).toLocaleString("en-US"); }
+function fmtEur(v) { const s = Math.round(Math.abs(v)).toLocaleString("en-US"); return (v < 0 ? "−€" : "€") + s; }
+function fmtEurShort(v) { const a = Math.abs(v), sg = v < 0 ? "−" : "";
+  return a >= 1e6 ? sg + "€" + (a / 1e6).toFixed(2) + " M" : a >= 1e3 ? sg + "€" + Math.round(a / 1e3) + "k" : sg + "€" + Math.round(a); }
+function fmtPct(v) { return (v * 100).toFixed(1).replace("-", "−") + " %"; }
+
+function buildControls() {
+  const box = $("ctls");
+  MAIN.forEach(c => {
+    const d = document.createElement("div"); d.className = "ctl"; d.id = "ctl-" + c.id;
+    d.innerHTML = `<div class="top"><label for="in-${c.id}">${c.label}</label><output id="out-${c.id}"></output></div>
+      <input type="range" id="in-${c.id}" min="${c.min}" max="${c.max}" step="${c.step}">
+      <span class="base">Base: ${c.fmt(DEFAULTS[c.id])}</span>`;
+    box.appendChild(d);
+    d.querySelector("input").addEventListener("input", e => { state[c.id] = +e.target.value; markScenario(null); render(); });
+  });
+  const adv = $("adv");
+  ADV.forEach(a => {
+    const l = document.createElement("label");
+    l.innerHTML = `${a.label}<input type="number" id="adv-${a.id}" step="any">`;
+    adv.appendChild(l);
+    l.querySelector("input").addEventListener("input", e => {
+      const v = parseFloat(e.target.value); if (isNaN(v)) return;
+      state[a.id] = a.pct ? v / 100 : v; markScenario(null); render();
+    });
+  });
+  const sc = $("scen");
+  SCENARIOS.forEach((s, i) => {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = s.name; b.dataset.i = i;
+    b.addEventListener("click", () => { state = { ...DEFAULTS, ...s.set }; markScenario(i); syncInputs(); render(); });
+    sc.appendChild(b);
+  });
+}
+function markScenario(i) {
+  document.querySelectorAll("#scen button").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.i === i)));
+  $("scen-note").textContent = i === null ? "Your own mix of assumptions." : SCENARIOS[i].note;
+}
+function syncInputs() {
+  MAIN.forEach(c => { $("in-" + c.id).value = state[c.id]; });
+  ADV.forEach(a => { $("adv-" + a.id).value = +(a.pct ? state[a.id] * 100 : state[a.id]).toFixed(4); });
+}
+
+function render() {
+  const m = model(state);
+  MAIN.forEach(c => { $("out-" + c.id).textContent = c.fmt(state[c.id]);
+    $("ctl-" + c.id).classList.toggle("changed", Math.abs(state[c.id] - DEFAULTS[c.id]) > 1e-9); });
+  $("irr-lbl").textContent = `IRR after tax over ${Math.round(state.N)} years`;
+  const t = state.irrTarget;
+  if (m.IRR === null) { $("irr").textContent = "n/a"; }
+  else { $("irr").textContent = fmtPct(m.IRR); }
+  let v;
+  if (m.IRR === null || m.IRR < 0) v = `✖ Arel loses money<small>The machine does not earn back its price in ${Math.round(state.N)} years.</small>`;
+  else if (m.IRR < t) v = `⚠ Below the ${Math.round(t * 100)} % target<small>Profitable, but not enough for the risk.</small>`;
+  else v = `✔ Above the ${Math.round(t * 100)} % target<small>A sound investment for Arel.</small>`;
+  $("verdict").innerHTML = v;
+  $("t-npv").textContent = fmtEurShort(m.NPV);
+  $("t-pb").textContent = m.payback === null ? "never" : m.payback.toFixed(2) + " years";
+  $("t-i0").textContent = fmtEurShort(m.I0);
+  $("t-i0s").textContent = `${state.k} × component cost of ${fmtEurShort(m.C_BOM)}`;
+  $("t-s").textContent = fmtEurShort(m.S);
+  $("t-spend").textContent = fmtEurShort(m.spendToday);
+  $("t-spends").textContent = `labour per year for ${fmtInt(m.L)} m of railing`;
+  const be = breakEvenDemand(state);
+  $("t-be").textContent = be === null ? "not reachable" : fmtInt(Math.ceil(be / 100) * 100) + " m/year";
+  $("t-bes").textContent = be === null
+    ? `even at full capacity (${fmtInt(m.cap)} m/year) the IRR stays under ${Math.round(t * 100)} %`
+    : `lowest demand that still gives ${Math.round(t * 100)} % IRR (capacity ${fmtInt(m.cap)} m/year)`;
+  drawChart(m);
+  drawTable(m);
+}
+
+function drawChart(m) {
+  const svg = $("chart"), W = 640, H = 260, L = 64, R = 12, T = 14, B = 30;
+  const rows = m.rows, vals = rows.flatMap(r => [r.net, r.cum]);
+  let lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
+  const span = hi - lo || 1, stepRaw = span / 4, mag = Math.pow(10, Math.floor(Math.log10(stepRaw)));
+  const step = [1, 2, 2.5, 5, 10].map(x => x * mag).find(x => x >= stepRaw);
+  lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
+  const y = v => T + (hi - v) / (hi - lo) * (H - T - B);
+  const n = rows.length, bw = (W - L - R) / n, x = i => L + bw * (i + 0.5);
+  let s = "";
+  for (let g = lo; g <= hi + 1e-6; g += step) {
+    s += `<line x1="${L}" x2="${W - R}" y1="${y(g)}" y2="${y(g)}" stroke="var(--line)" stroke-width="${Math.abs(g) < 1e-6 ? 1.5 : 1}"/>`;
+    s += `<text x="${L - 6}" y="${y(g) + 4}" text-anchor="end">${fmtEurShort(g)}</text>`;
+  }
+  rows.forEach((r, i) => {
+    const y0 = y(0), y1 = y(r.net), h = Math.abs(y1 - y0);
+    s += `<rect x="${x(i) - bw * 0.3}" y="${Math.min(y0, y1)}" width="${bw * 0.6}" height="${Math.max(h, 0.5)}" fill="${r.net < 0 ? "var(--bar-neg)" : "var(--bar)"}" rx="2"><title>Year ${r.year}: ${fmtEur(r.net)}</title></rect>`;
+    s += `<text x="${x(i)}" y="${H - 10}" text-anchor="middle">${i === 0 ? "Buy" : "Y" + r.year}</text>`;
+  });
+  s += `<polyline fill="none" stroke="var(--money)" stroke-width="2.5" points="${rows.map((r, i) => x(i) + "," + y(r.cum)).join(" ")}"/>`;
+  rows.forEach((r, i) => { s += `<circle cx="${x(i)}" cy="${y(r.cum)}" r="3.5" fill="var(--money)"><title>Running total after ${i === 0 ? "purchase" : "year " + r.year}: ${fmtEur(r.cum)}</title></circle>`; });
+  if (m.payback !== null) {
+    const px = x(0) + m.payback * bw;
+    s += `<line x1="${px}" x2="${px}" y1="${T}" y2="${H - B}" stroke="var(--fg)" stroke-dasharray="3 3"/>`;
+    s += `<text x="${px + 4}" y="${T + 10}" style="fill:var(--fg)">paid back after ${m.payback.toFixed(1)} years</text>`;
+  }
+  svg.innerHTML = s;
+}
+
+function drawTable(m) {
+  let h = `<thead><tr><th></th>${m.rows.map(r => `<th>${r.year === 0 ? "Buy" : "Year " + r.year}</th>`).join("")}</tr></thead><tbody>`;
+  const line = (label, f) => `<tr><td>${label}</td>${m.rows.map(r => `<td>${fmtEur(f(r))}</td>`).join("")}</tr>`;
+  h += line("Investment", r => r.year === 0 ? r.net : 0);
+  h += line("Net savings", r => r.savings);
+  h += line("Corporate tax", r => r.tax);
+  h += line("Net cash flow", r => r.net);
+  h += line("Running total", r => r.cum);
+  $("cf").innerHTML = h + "</tbody>";
+}
+
+function showSelftest() {
+  const res = runSelftest(), ok = res.every(r => r.ok);
+  $("selftest-out").innerHTML = res.map(r => `<span class="${r.ok ? "ok" : "bad"}">${r.ok ? "✔" : "✖"} ${r.name}</span>`).join(", ")
+    + (ok ? ". Same results as the spreadsheet." : ". Results differ from the spreadsheet.");
+}
+
+buildControls();
+$("sync").textContent = `Model: ROI calculator Arel (EN).xlsx, numbers synced on ${DEFAULTS.syncedOn}.`;
+$("selftest-btn").addEventListener("click", showSelftest);
+markScenario(0); syncInputs(); render();
+if (/selftest/.test(location.search + location.hash)) showSelftest();
+</script>
+
+</body>
+</html>
