@@ -796,7 +796,7 @@ tbody tr.cum-row td {
 <script>
 // ROI model for the Arel railing welding cell. Mirrors 'Spec roi-model' (= ROI calculator Arel (EN).xlsx).
 const DEFAULTS = {
-  syncedOn: "2026-12-01",
+  syncedOn: "2026-12-03",
   D: 20000, c: 60, alpha: 0.8, f: 1.0, C_veil: 35500, n_s: 2, N: 5,
   t_nu: 1.0, OEE: 0.95, t_c: 60, t_op: 3, f_toez: 0.2, t_rw: 0.05, d: 240, t_shift: 7.5,
   m: 0.05, k: 2, p: 0.1, tau: 0.25, T_afschr: 10, r: 0.08, irrTarget: 0.15,
@@ -842,10 +842,10 @@ function model(i) {
            IRR: irrOf(cfs), NPV, payback, rows };
 }
 
-// smallest demand (m/year) that still reaches the IRR target; null if not reachable within capacity
-function breakEvenDemand(i) {
+// smallest demand (m/year) that still reaches a target IRR; null if not reachable within capacity
+function breakEvenDemand(i, target = i.irrTarget) {
   const capM = model(i).cap;
-  const ok = D => { const x = model({ ...i, D }).IRR; return x !== null && x >= i.irrTarget; };
+  const ok = D => { const x = model({ ...i, D }).IRR; return x !== null && x >= target; };
   if (!ok(capM)) return null;
   let lo = 0, hi = capM;
   for (let k = 0; k < 60; k++) { const mid = (lo + hi) / 2; if (ok(mid)) hi = mid; else lo = mid; }
@@ -854,14 +854,15 @@ function breakEvenDemand(i) {
 
 const SELFTEST = [
   { name: "Base case", set: {}, IRR: 0.9578310399680519, NPV: 1874597.0941214983, payback: 1.0077314506947872 },
-  { name: "BOM x1.5", set: { f: 1.5, C_veil: 35500 * 1.5 }, IRR: 0.5933786010531679, NPV: 1542371.4563665637, payback: 1.5211780445270329 },
-  { name: "Safety 100k", set: { C_veil: 100000 }, IRR: 0.7604952385820452, NPV: 1725615.0246932306, payback: 1.2371774632213735 },
+  { name: "Worst case", set: { t_nu: 0.5, alpha: 0.7, f_toez: 0.5, k: 2.5, f: 1.3, C_veil: 35500 * 1.3 }, IRR: -0.05860755670676507, NPV: -346860.8706150481, payback: null },
+  { name: "Best case", set: { t_c: 24, n_s: 1, alpha: 0.9, f_toez: 0.1, f: 0.9, C_veil: 35500 * 0.9 }, IRR: 1.285386416640284, NPV: 2401254.997776759, payback: 0.7654976268393898 },
   { name: "No tax", set: { tau: 0 }, IRR: 1.2682912771557469, NPV: 2626189.710135682, payback: 0.7753317425636757 },
 ];
 function runSelftest() {
   return SELFTEST.map(s => {
     const m = model({ ...DEFAULTS, ...s.set });
-    const ok = Math.abs(m.IRR - s.IRR) <= 0.001 && Math.abs(m.NPV - s.NPV) <= 100 && Math.abs(m.payback - s.payback) <= 0.005;
+    const pbOk = s.payback === null ? m.payback === null : (m.payback !== null && Math.abs(m.payback - s.payback) <= 0.005);
+    const ok = Math.abs(m.IRR - s.IRR) <= 0.001 && Math.abs(m.NPV - s.NPV) <= 100 && pbOk;
     return { name: s.name, ok, IRR: m.IRR, NPV: m.NPV, payback: m.payback };
   });
 }
@@ -893,14 +894,16 @@ const ADV = [
   { id: "irrTarget", label: "Target IRR (%)", pct: true },
 ];
 const SCENARIOS = [
-  { name: "Base case", set: {}, note: "Current project inputs from the spreadsheet." },
+  { name: "Base case", set: {}, note: "Current project inputs: 20 km/year, 60 min upper-limit cycle, 2 shifts, 80 % takeover." },
+  { name: "Worst case", set: { t_nu: 0.5, alpha: 0.7, f_toez: 0.5, k: 2.5, f: 1.3, C_veil: 35500 * 1.3 },
+    note: "Five stress inputs combined: 0.5 h/m manual time, 70 % takeover, 50 % supervision, 2.5 × sales factor, and full BOM × 1.3." },
+  { name: "Best case", set: { t_c: 24, n_s: 1, alpha: 0.9, f_toez: 0.1, f: 0.9, C_veil: 35500 * 0.9 },
+    note: "24 min cycle (sum of Times, fits in 1 shift), 90 % takeover, 10 % supervision, and full BOM × 0.9." },
+  { name: "One shift", set: { n_s: 1 }, note: "One shift per day at 60 min cycle, matching Arel's current schedule (10.3 km per year)." },
+  { name: "Demand 10 km", set: { D: 10000 }, note: "Half of Arel's yearly railing volume runs on the cell." },
   { name: "Labour cost Poland", set: { c: 22 }, note: "Welder cost set to €22 per hour." },
   { name: "Half the labour spend", set: { t_nu: 0.5 }, note: "Current manual time cut from 1.0 to 0.5 h per m." },
-  { name: "One shift", set: { n_s: 1 }, note: "One shift per day, matching Arel's current schedule (about 10 km per year)." },
-  { name: "Demand 10 km", set: { D: 10000 }, note: "Half of Arel's yearly railing volume runs on the cell." },
   { name: "Safety cost × 4", set: { C_veil: 142000 }, note: "Safety budget raised from €35,500 to €142,000." },
-  { name: "Pessimistic", set: { t_nu: 0.5, alpha: 0.7, f_toez: 0.5, k: 2.5, f: 1.3 },
-    note: "Five conservative inputs combined: 0.5 h/m manual time, 70 % takeover, 50 % supervision, 2.5 × sales factor, and 30 % higher component cost." },
 ];
 
 const ICONS = {
@@ -1013,11 +1016,19 @@ function render() {
   $("t-spend").textContent = fmtEurShort(m.spendToday);
   $("t-spends").textContent = `For ${fmtInt(m.L)} m/year (${Math.round(m.util * 100)} % utilisation)`;
 
-  const be = breakEvenDemand(state);
-  $("t-be").textContent = be === null ? "not reachable" : fmtInt(Math.ceil(be / 100) * 100) + " m/year";
-  $("t-bes").textContent = be === null
-    ? `At full capacity (${fmtInt(m.cap)} m/year) IRR stays below ${Math.round(t * 100)} %`
-    : `Minimum demand for ${Math.round(t * 100)} % IRR (capacity ${fmtInt(m.cap)} m/year)`;
+  const be = breakEvenDemand(state, state.irrTarget);
+  const beNpv = breakEvenDemand(state, state.r);
+  if (be === null) {
+    $("t-be").textContent = "not reachable";
+    $("t-bes").textContent = `At full capacity (${fmtInt(m.cap)} m/year) IRR stays below ${Math.round(t * 100)} %`;
+  } else {
+    const mDay = Math.ceil(be / state.d);
+    const rDay = be / state.d / state.L_hek;
+    const rCeil = Math.ceil(rDay);
+    const npvTxt = beNpv === null ? "" : `, NPV=0 at ${Math.ceil(beNpv / state.d)} m/d`;
+    $("t-be").textContent = `${mDay} m/day (≥ ${rCeil}/day)`;
+    $("t-bes").textContent = `${fmtInt(Math.ceil(be / 100) * 100)} m/yr (${rDay.toFixed(1)} railings/d, 6 m eq.) for ${Math.round(t * 100)} % IRR${npvTxt}`;
+  }
 
   drawChart(m);
   drawTable(m);
